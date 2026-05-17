@@ -131,7 +131,7 @@ CyberSentinel AI
 ### Quick Start
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/cybersentinel-ai.git
+git clone https://github.com/thapaswin125/cybersentinel-ai.git
 cd cybersentinel-ai
 
 # Install dependencies
