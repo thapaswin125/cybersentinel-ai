@@ -1,0 +1,22 @@
+[project]
+name = "cybersentinel-ai"
+version = "1.0.0"
+description = "Modular AI-assisted security operations platform: ML threat detection, network monitoring, OSINT collection, and SOAR automation"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSE" }
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "scikit-learn>=1.3",
+    "requests>=2.31",
+    "aiohttp>=3.9",
+    "beautifulsoup4>=4.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4", "pytest-asyncio>=0.23"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "strict"

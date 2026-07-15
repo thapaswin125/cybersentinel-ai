@@ -214,3 +214,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# CyberSentinel generated output
+reports/
+logs/
+models/*.pkl
+models/*.h5
