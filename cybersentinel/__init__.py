@@ -7,7 +7,7 @@ Modules:
     soar_engine      - incident management and automated response playbooks
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 from cybersentinel.threat_detector import ThreatDetectionEngine
 from cybersentinel.network_monitor import NetworkMonitor

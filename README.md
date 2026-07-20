@@ -1,108 +1,109 @@
 # CyberSentinel AI
 
-A modular security-operations platform demonstrating how the core pieces of a modern SOC fit together: **ML-based threat detection**, **network monitoring**, **OSINT threat-intelligence collection**, and **SOAR automated response** — wired into a single working pipeline.
+[![CI](https://github.com/thapaswin125/cybersentinel-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/thapaswin125/cybersentinel-ai/actions/workflows/ci.yml)
+
+A self-hostable security-operations platform: **ML threat detection**, **network monitoring**, **OSINT threat-intelligence collection**, and **SOAR automated response** — exposed as a REST API with a real-time web dashboard, deployable with one Docker command.
 
 ```
-network traffic ──> ML anomaly detection ──> incident creation ──> automated response
-                          │                                              │
-   OSINT feeds ──> IOC blocklists ──> rule-based monitoring ──> response playbooks
+                       ┌─────────────────────────────┐
+  network flows ─────> │  REST API  (FastAPI)        │ ────> web dashboard
+  OSINT feeds ───────> │  ML detection · monitoring  │       (live data)
+  incidents ─────────> │  SOAR playbooks · SQLite    │
+                       └─────────────────────────────┘
 ```
-
-## What it does
-
-| Module | File | Description |
-|--------|------|-------------|
-| Threat Detector | `cybersentinel/threat_detector.py` | Isolation Forest anomaly detection over network-flow features (packet size, rate, bytes, duration), with rule-based threat classification and severity scoring. Optional LSTM model when TensorFlow is installed. |
-| Network Monitor | `cybersentinel/network_monitor.py` | Rule-based threat scoring over a traffic stream: blocklisted IPs, scan-sized packets, flood-level packet rates, attacks on vulnerable ports (SSH, SMB, RDP...). |
-| OSINT Collector | `cybersentinel/osint_collector.py` | Pulls **live indicators** from public abuse.ch threat feeds (Feodo Tracker, SSLBL, URLhaus), extracts IOCs (IPs, domains, URLs, hashes) from free text, and enriches them with confidence and category. |
-| SOAR Engine | `cybersentinel/soar_engine.py` | Incident management plus response playbooks (DDoS response, malware containment, phishing remediation) with dependency-ordered actions and execution metrics. |
-| Dashboard | `dashboard/` | Static web UI visualizing the platform's modules (Chart.js). |
 
 ## Quick start
 
-Requires Python 3.9+.
+### Docker (recommended)
 
 ```bash
 git clone https://github.com/thapaswin125/cybersentinel-ai.git
 cd cybersentinel-ai
+docker compose up --build
+```
+
+Open **http://localhost:8000** — the dashboard is served by the API and switches to live data automatically. Interactive API docs are at **http://localhost:8000/docs**.
+
+### From source
+
+```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-
-# Run the full pipeline: detection -> monitoring -> automated response
-python main.py demo
+uvicorn cybersentinel.api:app --port 8000
 ```
 
-Example output:
-
-```
-[1] AI THREAT DETECTION
-Trained Isolation Forest on 200 baseline flows
-Scored 210 flows -> 12 anomalies flagged
-  TH201  DDoS Attack          severity=High     confidence=0.61 src=185.220.101.47
-...
-[3] SOAR AUTOMATED RESPONSE
-  INC-3f9a21bc  DDoS Attack            playbook=ddos_response       result=Success
-Success rate:        100.0%
-```
-
-Individual stages:
+There is also a CLI pipeline that runs everything offline without the server:
 
 ```bash
-python main.py detect            # ML anomaly detection on sample traffic
-python main.py monitor --sec 20  # rule-based network monitoring
-python main.py osint             # live threat-feed collection (needs internet)
+python main.py demo      # detection -> monitoring -> triage -> SOAR response
 ```
 
-Session reports are written to `./reports/`.
-
-### Dashboard
-
-Open `dashboard/index.html` in a browser, or serve it:
+## Using the API
 
 ```bash
-python -m http.server 8080 --directory dashboard
+# Score network flows with the ML detector (empty body = sample traffic)
+curl -X POST localhost:8000/api/detect -H "Content-Type: application/json" -d '{"flows": []}'
+
+# Run a monitoring session; blocklist is seeded from stored OSINT indicators
+curl -X POST "localhost:8000/api/monitor/run?duration=10"
+
+# Pull live indicators from abuse.ch threat feeds into the IOC database
+curl -X POST localhost:8000/api/osint/refresh
+
+# Create an incident and let SOAR execute the matching playbook
+curl -X POST localhost:8000/api/incidents -H "Content-Type: application/json" \
+  -d '{"title":"DDoS on web tier","severity":"High","source_ip":"203.0.113.9","attack_type":"ddos"}'
 ```
 
-### Docker
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/health` | GET | Liveness probe (public) |
+| `/api/detect` | POST | Score flows with the ML detector; threats are persisted |
+| `/api/threats` | GET | Recent detected threats |
+| `/api/monitor/run` | POST | Run a monitoring session (OSINT-seeded blocklist) |
+| `/api/incidents` | GET/POST | List incidents / create one (optionally auto-respond) |
+| `/api/osint/refresh` | POST | Collect live IOCs from threat feeds |
+| `/api/osint/indicators` | GET | Stored indicators (filter by `type`) |
+| `/api/metrics` | GET | SOAR, threat, and indicator metrics |
+| `/api/summary` | GET | Everything the dashboard needs in one call |
+
+## Configuration
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `CYBERSENTINEL_API_KEY` | *(unset)* | If set, every `/api/*` request must send it in the `X-API-Key` header. **Always set this for any non-local deployment.** |
+| `CYBERSENTINEL_DB` | `data/cybersentinel.db` | SQLite database path — mount a volume here in Docker |
+
+For an API-key-protected deployment, point the dashboard at your key once per browser: `localStorage.setItem('cybersentinel_api_key', '<key>')`.
+
+## How the pieces fit
+
+| Module | Description |
+|--------|-------------|
+| `cybersentinel/threat_detector.py` | Isolation Forest anomaly detection over flow features, with rule-based classification and calibrated severity. Optional LSTM when TensorFlow is installed. |
+| `cybersentinel/network_monitor.py` | Rule-based scoring: blocklisted IPs, scan-sized packets, flood rates, attacks on vulnerable ports. Blocklist can be fed from stored OSINT IOCs. |
+| `cybersentinel/osint_collector.py` | Live collection from abuse.ch feeds (Feodo Tracker, SSLBL, URLhaus), IOC extraction from text, enrichment. |
+| `cybersentinel/soar_engine.py` | Incident management, playbook selection (DDoS / malware / phishing / generic), dependency-ordered action execution, metrics. |
+| `cybersentinel/api.py` | FastAPI service tying it together, with API-key auth and OpenAPI docs. |
+| `cybersentinel/storage.py` | Zero-dependency SQLite persistence for threats, incidents, IOCs. |
+| `dashboard/` | Web UI; auto-detects the API and renders live data, falls back to demo data when opened statically. |
+
+## Tests
 
 ```bash
-docker compose up --build
-# pipeline output in the container logs; dashboard at http://localhost:8080
+pytest        # 29 tests: modules + API (auth, persistence, incident lifecycle)
 ```
 
-### Tests
+CI runs the suite on Python 3.10 and 3.12 plus a Docker build on every push.
 
-```bash
-pip install pytest pytest-asyncio
-pytest
-```
+## Deployment notes & current limitations
 
-## Design notes & honest limitations
+Honest scope, so you know exactly what you're deploying:
 
-This is a **portfolio / learning project**, and it is honest about what is real and what is simulated:
-
-- **Real:** the ML detection pipeline (train on baseline, score new traffic), the OSINT feed collection (live HTTP pulls from abuse.ch), the IOC extraction, the SOAR playbook engine and its dependency resolution, and the test suite.
-- **Simulated:** the network traffic source (a generator, so the project runs anywhere without packet-capture privileges) and the SOAR integration layer (firewall/EDR/email actions are logged, not executed). Both have clean seams — feed `NetworkMonitor.analyze_packet()` dicts from scapy/pyshark for live capture, or replace `SOAREngine.execute_action()` with real API calls.
-
-Things I would add for production use: persistent storage for incidents and IOCs, authentication, a REST API between the dashboard and the backend, model retraining on labeled data, and rate-limited feed scheduling.
-
-## Project structure
-
-```
-cybersentinel-ai/
-├── cybersentinel/          # Python package
-│   ├── threat_detector.py
-│   ├── network_monitor.py
-│   ├── osint_collector.py
-│   └── soar_engine.py
-├── dashboard/              # static web UI
-├── tests/                  # pytest suite
-├── main.py                 # pipeline orchestrator CLI
-├── requirements.txt
-├── Dockerfile
-└── docker-compose.yml
-```
+- **Real:** the ML pipeline, live OSINT collection, IOC storage feeding the monitor blocklist, incident lifecycle with persisted state, playbook orchestration, API-key auth, the full-stack dashboard.
+- **Simulated:** the default traffic source (a generator, so it runs without capture privileges) and the SOAR integration layer (firewall/EDR/email actions are logged, not executed). Both have clean seams: feed `POST /api/detect` real flow records from your collector, and replace `SOAREngine.execute_action()` with calls to your firewall/EDR APIs.
+- **Before exposing beyond localhost:** set `CYBERSENTINEL_API_KEY`, put it behind TLS (reverse proxy), and back up the SQLite volume. For multi-user or high-volume deployments you'd want Postgres, role-based access, and rate limiting — contributions welcome.
 
 ## License
 

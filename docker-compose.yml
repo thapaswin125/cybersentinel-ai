@@ -1,14 +1,15 @@
 services:
-  # Runs the detection -> monitoring -> SOAR pipeline
-  pipeline:
+  # API + web dashboard at http://localhost:8000
+  cybersentinel:
     build: .
-    volumes:
-      - ./reports:/app/reports
-
-  # Serves the web dashboard at http://localhost:8080
-  dashboard:
-    image: nginx:alpine
     ports:
-      - "8080:80"
+      - "8000:8000"
+    environment:
+      # Set a strong key for any non-local deployment:
+      # - CYBERSENTINEL_API_KEY=change-me
+      - CYBERSENTINEL_DB=/app/data/cybersentinel.db
     volumes:
-      - ./dashboard:/usr/share/nginx/html:ro
+      - cybersentinel_data:/app/data
+
+volumes:
+  cybersentinel_data:

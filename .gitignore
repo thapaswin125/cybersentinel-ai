@@ -218,5 +218,7 @@ __marimo__/
 # CyberSentinel generated output
 reports/
 logs/
+data/
+*.db
 models/*.pkl
 models/*.h5

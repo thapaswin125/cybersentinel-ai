@@ -840,10 +840,17 @@ function simulateRealTimeUpdates() {
 }
 
 // Initialize application
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     initNavigation();
     initDashboard(); // Initialize dashboard by default
-    simulateRealTimeUpdates();
+
+    // Try the live API first; fall back to bundled demo data
+    const live = await loadLiveData();
+    if (live) {
+        setInterval(loadLiveData, 15000); // periodic refresh from the API
+    } else {
+        simulateRealTimeUpdates(); // demo mode: animate the bundled data
+    }
 });
 
 // CSS animation for flashing alerts
@@ -873,6 +880,98 @@ document.getElementById('alertModal').addEventListener('click', (e) => {
         closeModal();
     }
 });
+
+// ============================================================
+// Live data layer
+// Fetches real detections/incidents from the CyberSentinel API
+// (cybersentinel/api.py). When the dashboard is opened as a static
+// file or the API is down, the bundled demo data is used instead.
+// ============================================================
+
+const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
+
+async function loadLiveData() {
+    try {
+        const res = await fetch('/api/summary', { headers: apiHeaders() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        applyLiveData(await res.json());
+        setDataSource('live');
+        return true;
+    } catch (err) {
+        console.info('CyberSentinel API not reachable; showing demo data.', err.message);
+        setDataSource('demo');
+        return false;
+    }
+}
+
+function apiHeaders() {
+    // For API-key protected deployments, store the key once via:
+    //   localStorage.setItem('cybersentinel_api_key', '<key>')
+    const key = localStorage.getItem('cybersentinel_api_key');
+    return key ? { 'X-API-Key': key } : {};
+}
+
+function applyLiveData(summary) {
+    // --- Threat list (AI Threat Detection module) ---
+    if (summary.recent_threats && summary.recent_threats.length) {
+        appData.threat_detection.current_threats = summary.recent_threats.map(t => ({
+            id: t.threat_id || `TH-${t.id}`,
+            type: t.threat_type,
+            severity: t.severity,
+            confidence: t.confidence,
+            source_ip: t.source_ip,
+            target: t.target_ip || 'internal',
+            timestamp: t.detected_at,
+            ml_model: t.detected_by === 'ml_detector' ? 'Isolation Forest' : 'Rule Engine',
+            attack_vectors: []
+        }));
+    }
+
+    // --- Incident queue (SOAR module) ---
+    if (summary.incidents && summary.incidents.length) {
+        appData.soar_automation.incident_queue = summary.incidents.map(i => ({
+            id: i.id,
+            title: i.title,
+            priority: i.severity,
+            assigned_playbook: i.playbook || 'None',
+            status: i.status,
+            eta: i.playbook_result || 'pending'
+        }));
+    }
+
+    // --- Overview stat cards ---
+    const stats = summary.stats || {};
+    setMetricCard('Active Threats', stats.active_threats);
+    setMetricCard('Blocked Attacks', stats.blocked_attacks);
+
+    // --- Critical alert badge ---
+    const badge = document.querySelector('.alert-badge');
+    if (badge && stats.threats_by_severity) {
+        badge.textContent = stats.threats_by_severity.Critical || 0;
+    }
+
+    // --- Re-render any modules that are already on screen ---
+    if (document.getElementById('threatList')) renderThreatList();
+    if (document.getElementById('incidentQueue')) renderIncidentQueue();
+}
+
+function setMetricCard(title, value) {
+    if (value === undefined || value === null) return;
+    document.querySelectorAll('.metric-card').forEach(card => {
+        const heading = card.querySelector('h3');
+        if (heading && heading.textContent.trim() === title) {
+            const valueEl = card.querySelector('.metric-value');
+            if (valueEl) valueEl.textContent = value;
+        }
+    });
+}
+
+function setDataSource(mode) {
+    const statusText = document.querySelector('.status-indicator span:last-child');
+    if (statusText) {
+        statusText.textContent = mode === 'live' ? 'Live Data' : 'Demo Data';
+    }
+}
 
 // Export functions for global access
 window.showThreatDetails = showThreatDetails;

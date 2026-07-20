@@ -1,6 +1,6 @@
 [project]
 name = "cybersentinel-ai"
-version = "1.0.0"
+version = "1.1.0"
 description = "Modular AI-assisted security operations platform: ML threat detection, network monitoring, OSINT collection, and SOAR automation"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -12,10 +12,13 @@ dependencies = [
     "requests>=2.31",
     "aiohttp>=3.9",
     "beautifulsoup4>=4.12",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "pydantic>=2.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.4", "pytest-asyncio>=0.23"]
+dev = ["pytest>=7.4", "pytest-asyncio>=0.23", "httpx>=0.27"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
