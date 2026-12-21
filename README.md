@@ -92,7 +92,7 @@ For an API-key-protected deployment, point the dashboard at your key once per br
 ## Tests
 
 ```bash
-pytest        # 29 tests: modules + API (auth, persistence, incident lifecycle)
+python -m pytest  # 29 tests: modules + API (auth, persistence, incident lifecycle)
 ```
 
 CI runs the suite on Python 3.10 and 3.12 plus a Docker build on every push.
